@@ -1,0 +1,42 @@
+workflows:
+  rafiq-android-debug:
+    name: Build Rafiq Android Debug APK
+    max_build_duration: 60
+    instance_type: linux_x2
+    environment:
+      node: 22
+      java: 21
+    scripts:
+      - name: Unpack zip and build APK
+        script: |
+          set -e
+          ZIP_FILE=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "No .zip file found!"
+            exit 1
+          fi
+          echo "Found zip: $ZIP_FILE"
+          rm -rf _src
+          mkdir -p _src
+          unzip -o "$ZIP_FILE" -d _src
+          PKG_PATH=$(find _src -maxdepth 3 -name 'package.json' -not -path '*/node_modules/*' | head -n 1)
+          if [ -z "$PKG_PATH" ]; then
+            echo "package.json not found!"
+            exit 1
+          fi
+          APP_DIR=$(dirname "$PKG_PATH")
+          echo "App directory: $APP_DIR"
+          cd "$APP_DIR"
+          npm install --legacy-peer-deps --no-audit --no-fund
+          npm run build
+          npx cap sync android
+          cd android
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -n "$SDK_DIR" ]; then
+            echo "sdk.dir=$SDK_DIR" > local.properties
+          fi
+          chmod +x gradlew
+          ./gradlew assembleDebug
+    artifacts:
+      - _src/**/android/app/build/outputs/**/*.apk
+      - _src/android/app/build/outputs/**/*.apk
